@@ -14,7 +14,7 @@ from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFont, QPainter, QPe
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QGridLayout,
     QHBoxLayout, QLabel, QMainWindow, QPushButton, QSlider, QToolButton,
-    QVBoxLayout, QScrollArea, QTabWidget, QWidget,
+    QVBoxLayout, QScrollArea, QTabWidget, QWidget, QSizeGrip,
 )
 
 from engine import ENERGY_LEVELS, ModelConfig, Metrics, app_data_dir, breakout_estimate
@@ -108,8 +108,8 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("REINFORCE ENERGY · 雷弗势能监测器")
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
-        self.resize(440, 800)
-        self.setMinimumSize(390, 700)
+        self.resize(460, 780)
+        self.setMinimumSize(380, 420)
         self.setStyleSheet("""
             QMainWindow, QWidget { background:#101416; color:#e8e5dd; font-family:'Segoe UI','Microsoft YaHei UI'; font-size:13px; }
             QLabel#muted { color:#8c9698; } QLabel#title { color:#d6b878; font-size:19px; font-weight:700; }
@@ -131,7 +131,17 @@ class MainWindow(QMainWindow):
         self.started_at = time.time()
 
         root = QWidget(); self.setCentralWidget(root)
-        layout = QVBoxLayout(root); layout.setContentsMargins(12, 10, 12, 10); layout.setSpacing(8)
+        shell = QVBoxLayout(root); shell.setContentsMargins(0, 0, 0, 0); shell.setSpacing(0)
+        self.page_scroll = QScrollArea(); self.page_scroll.setWidgetResizable(True)
+        self.page_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.page_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.page_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.page_scroll.setStyleSheet("QScrollBar:vertical { background:#14191b; width:12px; margin:2px; } QScrollBar::handle:vertical { background:#59666a; min-height:28px; border-radius:5px; } QScrollBar::handle:vertical:hover { background:#7d8c8f; } QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }")
+        self.page_content = QWidget(); self.page_scroll.setWidget(self.page_content)
+        shell.addWidget(self.page_scroll, 1)
+        grip_row = QHBoxLayout(); grip_row.setContentsMargins(0, 0, 3, 2); grip_row.addStretch()
+        grip_row.addWidget(QSizeGrip(root)); shell.addLayout(grip_row)
+        layout = QVBoxLayout(self.page_content); layout.setContentsMargins(12, 10, 6, 10); layout.setSpacing(8)
         top = QHBoxLayout()
         brand = DragLabel("REINFORCE ENERGY", self); brand.setObjectName("title")
         brand.setToolTip("雷弗势能监测器 · 拖动这里移动窗口")
@@ -263,9 +273,7 @@ class MainWindow(QMainWindow):
             upper = 99 if i == len(self.energy_levels) - 2 else self.config.energy_thresholds[i + 1] - 1
             spin.setRange(lower, upper); spin.setValue(threshold); spin.valueChanged.connect(lambda value, index=i: self._change_energy_threshold(index, value))
             detail.addWidget(spin, row, col + 1); self.threshold_widgets.append(spin)
-        self.details_scroll = QScrollArea(); self.details_scroll.setWidgetResizable(True)
-        self.details_scroll.setFrameShape(QFrame.Shape.NoFrame); self.details_scroll.setMaximumHeight(260)
-        self.details_scroll.setWidget(self.details); self.details_scroll.hide(); layout.addWidget(self.details_scroll)
+        self.details.hide(); layout.addWidget(self.details)
 
         footer = QLabel("采样：OKX 公共 WebSocket · 实际推送频率随频道变化　|　记录：%LOCALAPPDATA%/REINFORCE_ENERGY/data")
         footer.setObjectName("muted"); footer.setStyleSheet("font-size:10px")
@@ -327,9 +335,10 @@ class MainWindow(QMainWindow):
                 widget.setText(text); widget.setStyleSheet(f"font-size:14px; font-weight:700; color:{color}")
 
     def _toggle_details(self, visible: bool) -> None:
-        self.details_scroll.setVisible(visible)
+        self.details.setVisible(visible)
         self.details_button.setText("⌃  收起详细指标与模型参数" if visible else "⌄  详细指标与模型参数")
-        self.resize(440, 1060) if visible else self.resize(440, 800)
+        if visible:
+            self.page_scroll.ensureWidgetVisible(self.details, 0, 24)
 
     def _set_topmost(self, enabled: bool) -> None:
         flags = self.windowFlags()
