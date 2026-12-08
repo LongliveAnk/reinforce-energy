@@ -48,14 +48,14 @@ class ScoreCard(QFrame):
         layout = QVBoxLayout(self)
         self.title = QLabel(title); self.title.setObjectName("muted")
         self.score = QLabel("N/A"); self.score.setObjectName("score")
-        self.average = QLabel("��ֵ��10�㣩��N/A"); self.average.setObjectName("muted")
-        self.energy = QLabel("����  N/A"); self.energy.setObjectName("energy")
+        self.average = QLabel("均值（10点）：N/A"); self.average.setObjectName("muted")
+        self.energy = QLabel("势能  N/A"); self.energy.setObjectName("energy")
         layout.addWidget(self.title); layout.addWidget(self.score); layout.addWidget(self.average); layout.addWidget(self.energy)
 
     def update_score(self, score: float | None, energy: float | None, average: float | None) -> None:
         self.score.setText("N/A" if score is None else f"{score:.1f}")
-        self.average.setText("��ֵ��10�㣩��N/A" if average is None else f"��ֵ��10�㣩��{average:.1f}")
-        self.energy.setText("����  N/A" if energy is None else f"����  {energy:.3f}")
+        self.average.setText("均值（10点）：N/A" if average is None else f"均值（10点）：{average:.1f}")
+        self.energy.setText("势能  N/A" if energy is None else f"势能  {energy:.3f}")
 
 
 class CandlestickItem(pg.GraphicsObject):
@@ -106,7 +106,7 @@ class DragLabel(QLabel):
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("REINFORCE ENERGY �� �׸����ܼ����")
+        self.setWindowTitle("REINFORCE ENERGY · 雷弗势能监测器")
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
         self.resize(440, 800)
         self.setMinimumSize(390, 700)
@@ -134,16 +134,16 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(root); layout.setContentsMargins(12, 10, 12, 10); layout.setSpacing(8)
         top = QHBoxLayout()
         brand = DragLabel("REINFORCE ENERGY", self); brand.setObjectName("title")
-        brand.setToolTip("�׸����ܼ���� �� �϶������ƶ�����")
+        brand.setToolTip("雷弗势能监测器 · 拖动这里移动窗口")
         top.addWidget(brand); top.addStretch()
         self.symbol = QComboBox(); self.symbol.addItems(SYMBOLS.keys()); self.symbol.currentTextChanged.connect(self._switch_symbol)
         self.symbol.setMaximumWidth(78); top.addWidget(self.symbol)
-        self.pin = QCheckBox("�ö�"); self.pin.setChecked(True); self.pin.toggled.connect(self._set_topmost); top.addWidget(self.pin)
-        self.startup = QCheckBox("��������"); self.startup.setChecked(self._autostart_enabled()); self.startup.toggled.connect(self._set_autostart); top.addWidget(self.startup)
-        self.opacity = QSlider(Qt.Orientation.Horizontal); self.opacity.setToolTip("����͸����"); self.opacity.setRange(65, 100); self.opacity.setValue(94); self.opacity.setFixedWidth(52); self.opacity.valueChanged.connect(lambda v: self.setWindowOpacity(v / 100))
+        self.pin = QCheckBox("置顶"); self.pin.setChecked(True); self.pin.toggled.connect(self._set_topmost); top.addWidget(self.pin)
+        self.startup = QCheckBox("开机启动"); self.startup.setChecked(self._autostart_enabled()); self.startup.toggled.connect(self._set_autostart); top.addWidget(self.startup)
+        self.opacity = QSlider(Qt.Orientation.Horizontal); self.opacity.setToolTip("浮窗透明度"); self.opacity.setRange(65, 100); self.opacity.setValue(94); self.opacity.setFixedWidth(52); self.opacity.valueChanged.connect(lambda v: self.setWindowOpacity(v / 100))
         top.addWidget(self.opacity); layout.addLayout(top)
-        minimize_button = QPushButton("��"); minimize_button.setFixedSize(26, 26); minimize_button.clicked.connect(self.showMinimized); top.addWidget(minimize_button)
-        close_button = QPushButton("��"); close_button.setFixedSize(26, 26); close_button.clicked.connect(self.close); top.addWidget(close_button)
+        minimize_button = QPushButton("—"); minimize_button.setFixedSize(26, 26); minimize_button.clicked.connect(self.showMinimized); top.addWidget(minimize_button)
+        close_button = QPushButton("×"); close_button.setFixedSize(26, 26); close_button.clicked.connect(self.close); top.addWidget(close_button)
 
         headline = QHBoxLayout()
         pricebox = QVBoxLayout(); pricebox.setSpacing(2)
@@ -154,13 +154,13 @@ class MainWindow(QMainWindow):
         self.cg_button = QToolButton(); self.cg_button.setText("CG \u2197")
         self.cg_button.setToolTip("\u5728\u6d4f\u89c8\u5668\u4e2d\u6253\u5f00\u5f53\u524d\u5e01\u79cd\u7684 CoinGlass \u6e05\u7b97\u5730\u56fe")
         self.cg_button.setFixedWidth(48); self.cg_button.clicked.connect(self._open_coinglass); headline.addWidget(self.cg_button)
-        self.connection = QLabel("�����С�"); self.connection.setObjectName("status"); headline.addWidget(self.connection)
+        self.connection = QLabel("连接中…"); self.connection.setObjectName("status"); headline.addWidget(self.connection)
         layout.addLayout(headline)
         self.connection_detail = QLabel(""); self.connection_detail.setObjectName("warning"); self.connection_detail.setWordWrap(True); layout.addWidget(self.connection_detail)
 
         trend_row = QHBoxLayout(); trend_row.setSpacing(5)
         self.trend_values: dict[str, QLabel] = {}
-        trend_titles = (("1W", "������ �� ����"), ("1D", "������ �� ����"), ("4H", "������ �� 4Сʱ"), ("15m", "С���� �� 15����"))
+        trend_titles = (("1W", "巨趋势 · 周线"), ("1D", "大趋势 · 日线"), ("4H", "中趋势 · 4小时"), ("15m", "小趋势 · 15分钟"))
         for frame, title_text in trend_titles:
             cell = QFrame(); cell.setObjectName("metricPanel")
             cell_layout = QVBoxLayout(cell); cell_layout.setContentsMargins(6, 4, 6, 4); cell_layout.setSpacing(1)
@@ -170,7 +170,7 @@ class MainWindow(QMainWindow):
             trend_row.addWidget(cell); self.trend_values[frame] = value
         layout.addLayout(trend_row)
 
-        cards = QHBoxLayout(); self.long_card = ScoreCard("��ͷ���� �� ʵ������", "#7ec9a3"); self.short_card = ScoreCard("��ͷ���� �� ʵ������", "#e58c78")
+        cards = QHBoxLayout(); self.long_card = ScoreCard("多头势能 · 实验评分", "#7ec9a3"); self.short_card = ScoreCard("空头势能 · 实验评分", "#e58c78")
         cards.addWidget(self.long_card); cards.addWidget(self.short_card); layout.addLayout(cards)
         tier_grid = QGridLayout(); tier_grid.setHorizontalSpacing(6); tier_grid.setVerticalSpacing(1)
         self.tier_markers: list[QLabel] = []
@@ -186,14 +186,14 @@ class MainWindow(QMainWindow):
 
         factor_panel = QFrame(); factor_panel.setObjectName("metricPanel"); factor_grid = QGridLayout(factor_panel); factor_grid.setContentsMargins(10, 6, 10, 6); factor_grid.setHorizontalSpacing(12); factor_grid.setVerticalSpacing(3)
         self.factor_values: dict[str, QLabel] = {}
-        factor_names = ("OFI / D �� 1��", "CVD �� 5����", "����һ����", "OI �� ��Լ��", "ATR(14) �� 1m", "RVOL(20) �� 1m")
+        factor_names = ("OFI / D · 1秒", "CVD · 5分钟", "买卖一档差", "OI · 合约量", "ATR(14) · 1m", "RVOL(20) · 1m")
         for i, name in enumerate(factor_names):
             col = (i % 3) * 2; row = i // 3
             title = QLabel(name); title.setObjectName("muted")
             value = QLabel("N/A"); self.factor_values[name] = value
             factor_grid.addWidget(title, row * 2, col); factor_grid.addWidget(value, row * 2 + 1, col)
         layout.addWidget(factor_panel)
-        self.model_note = QLabel("0�C100 ԭʼ�ۺ����� �� 10�� Fibonacci ���ܵȼ� �� δ��У׼��ʵ��ģ�� �� ����Ч����ʱ���������")
+        self.model_note = QLabel("0–100 原始综合评分 · 10档 Fibonacci 势能等级 · 未经校准的实验模型 · 无有效行情时不输出评分")
         self.model_note.setObjectName("warning"); layout.addWidget(self.model_note)
 
         self.chart_tabs = QTabWidget()
@@ -228,36 +228,36 @@ class MainWindow(QMainWindow):
         self.candle_data: dict[str, list[dict[str, float]]] = {}
         layout.addWidget(self.chart_tabs, stretch=1)
 
-        self.details_button = QToolButton(); self.details_button.setText("?  ��ϸָ����ģ�Ͳ���"); self.details_button.setCheckable(True); self.details_button.toggled.connect(self._toggle_details); layout.addWidget(self.details_button)
+        self.details_button = QToolButton(); self.details_button.setText("⌄  详细指标与模型参数"); self.details_button.setCheckable(True); self.details_button.toggled.connect(self._toggle_details); layout.addWidget(self.details_button)
         self.details = QFrame(); self.details.setObjectName("metricPanel"); detail = QGridLayout(self.details); detail.setContentsMargins(14, 10, 14, 10)
         self.metric_values: dict[str, QLabel] = {}
-        metrics = [("OFI �� 1��", "��"), ("D �� ��һ+��һ��Լ��", "��"), ("OFI / D", "��"), ("CVD �� 5����", "��"), ("OI �� ��Լ��", "��"), ("ATR(14) �� 1m", "��"), ("RVOL(20) �� 1m", "��"), ("Bid / Ask", "��")]
+        metrics = [("OFI · 1秒", "—"), ("D · 买一+卖一合约量", "—"), ("OFI / D", "—"), ("CVD · 5分钟", "—"), ("OI · 合约量", "—"), ("ATR(14) · 1m", "—"), ("RVOL(20) · 1m", "—"), ("Bid / Ask", "—")]
         for i, (name, _) in enumerate(metrics):
             col = (i % 4) * 2; row = i // 4
             title = QLabel(name); title.setObjectName("muted")
             value = QLabel("N/A"); self.metric_values[name] = value
             detail.addWidget(title, row * 2, col); detail.addWidget(value, row * 2 + 1, col)
 
-        details_note = QLabel("OFI��best-level ������¼���ʽ��1����������̿�Դ books5 �嵵������һ/��һ��OKX �ĵ��������ȣ��̿��б仯ʱÿ100ms���ͣ�����ʶ����¼�����CVD Ϊ���5��������������Լ���OI ͨ��Լ3����¡�����ʹ�� OFI/D��CVD������һ����ȲOI�仯���򣻸������Ȩ�ع�һ����ATR/RVOL ʹ����ʵ1����K�ߣ���ʷ������ʾ N/A��")
+        details_note = QLabel("OFI：best-level 逐快照事件公式（1秒滚动）；盘口源 books5 五档、用买一/卖一。OKX 文档采样精度：盘口有变化时每100ms推送（非逐笔订单事件）。CVD 为最近5分钟主动买卖合约量差；OI 通道约3秒更新。评分使用 OFI/D、CVD、买卖一档深度差、OI变化方向；各可用项按权重归一化。ATR/RVOL 使用真实1分钟K线；历史不足显示 N/A。")
         details_note.setWordWrap(True); details_note.setObjectName("warning"); detail.addWidget(details_note, 4, 0, 1, 8)
         trend_note = QLabel("\u8d8b\u52bf\u5206\u7c7b\u4e3a\u5c0f\u725b/\u4e2d\u725b/\u5927\u725b\u3001\u5c0f\u718a/\u4e2d\u718a/\u5927\u718a\u548c\u4e09\u79cd\u9707\u8361\uff1b\u6309EMA20/EMA50\u6392\u5217\u3001EMA20\u659c\u7387\u53ca\u8fd1\u671f\u6ce2\u52a8\u5f3a\u5ea6\u5206\u7c7b\uff0c\u5386\u53f2\u4e0d\u8db3\u663e\u793aN/A\u3002")
         trend_note.setWordWrap(True); trend_note.setObjectName("warning"); detail.addWidget(trend_note, 5, 0, 1, 8)
 
-        params_title = QLabel("ʵ��ģ�Ͳ�����Ȩ�ػᰴ���������¹�һ����"); params_title.setObjectName("muted"); detail.addWidget(params_title, 6, 0, 1, 8)
+        params_title = QLabel("实验模型参数（权重会按可用项重新归一化）"); params_title.setObjectName("muted"); detail.addWidget(params_title, 6, 0, 1, 8)
         self.param_widgets: dict[str, QDoubleSpinBox] = {}
         self.threshold_widgets: list[QDoubleSpinBox] = []
-        params = [("ofi_weight", "OFIȨ��", 0, 1, .01), ("cvd_weight", "CVDȨ��", 0, 1, .01), ("depth_weight", "���Ȩ��", 0, 1, .01), ("oi_weight", "OIȨ��", 0, 1, .01)]
+        params = [("ofi_weight", "OFI权重", 0, 1, .01), ("cvd_weight", "CVD权重", 0, 1, .01), ("depth_weight", "深度权重", 0, 1, .01), ("oi_weight", "OI权重", 0, 1, .01)]
         for i, (key, caption, low, high, step) in enumerate(params):
             row, col = 7 + i // 4, (i % 4) * 2
             detail.addWidget(QLabel(caption), row, col)
             spin = QDoubleSpinBox(); spin.setRange(low, high); spin.setSingleStep(step); spin.setDecimals(2); spin.setValue(getattr(self.config, key)); spin.valueChanged.connect(lambda value, k=key: self._change_config(k, value))
             detail.addWidget(spin, row, col + 1); self.param_widgets[key] = spin
-        threshold_caption = "���ֵַ���ֵ�������˷���������һ����"
+        threshold_caption = "评分分档阈值（超过此分数进入下一档）"
         detail.addWidget(QLabel(threshold_caption), 8, 0, 1, 8)
         for i, (level, threshold) in enumerate(zip(self.energy_levels[:-1], self.config.energy_thresholds)):
             row, col = 9 + i // 3, (i % 3) * 2
             next_level = self.energy_levels[i + 1]
-            detail.addWidget(QLabel(f"{level:.3f} �� {next_level:.3f}"), row, col)
+            detail.addWidget(QLabel(f"{level:.3f} → {next_level:.3f}"), row, col)
             spin = QDoubleSpinBox(); spin.setDecimals(0); spin.setSingleStep(1)
             lower = 1 if i == 0 else self.config.energy_thresholds[i - 1] + 1
             upper = 99 if i == len(self.energy_levels) - 2 else self.config.energy_thresholds[i + 1] - 1
@@ -267,7 +267,7 @@ class MainWindow(QMainWindow):
         self.details_scroll.setFrameShape(QFrame.Shape.NoFrame); self.details_scroll.setMaximumHeight(260)
         self.details_scroll.setWidget(self.details); self.details_scroll.hide(); layout.addWidget(self.details_scroll)
 
-        footer = QLabel("������OKX ���� WebSocket �� ʵ������Ƶ����Ƶ���仯��|����¼��%LOCALAPPDATA%/REINFORCE_ENERGY/data")
+        footer = QLabel("采样：OKX 公共 WebSocket · 实际推送频率随频道变化　|　记录：%LOCALAPPDATA%/REINFORCE_ENERGY/data")
         footer.setObjectName("muted"); footer.setStyleSheet("font-size:10px")
         layout.addWidget(footer)
         if self.startup.isChecked():
@@ -328,7 +328,7 @@ class MainWindow(QMainWindow):
 
     def _toggle_details(self, visible: bool) -> None:
         self.details_scroll.setVisible(visible)
-        self.details_button.setText("?  ������ϸָ����ģ�Ͳ���" if visible else "?  ��ϸָ����ģ�Ͳ���")
+        self.details_button.setText("⌃  收起详细指标与模型参数" if visible else "⌄  详细指标与模型参数")
         self.resize(440, 1060) if visible else self.resize(440, 800)
 
     def _set_topmost(self, enabled: bool) -> None:
@@ -361,7 +361,7 @@ class MainWindow(QMainWindow):
                     except FileNotFoundError:
                         pass
         except OSError as exc:
-            self.startup.setToolTip(f"�޷����ÿ���������{exc}")
+            self.startup.setToolTip(f"无法设置开机启动：{exc}")
 
     @staticmethod
     def _autostart_enabled() -> bool:
@@ -463,32 +463,32 @@ class MainWindow(QMainWindow):
         for level, marker in zip(self.energy_levels, self.tier_markers):
             labels = []
             if metric.long_energy == level:
-                labels.append("����")
+                labels.append("▲多")
             if metric.short_energy == level:
-                labels.append("����")
+                labels.append("▼空")
             marker.setText(" / ".join(labels))
         depth_delta = None if metric.best_bid_size is None or metric.best_ask_size is None else metric.best_bid_size - metric.best_ask_size
         factors = {
-            "OFI / D �� 1��": shown(metric.ofi_depth, 3),
-            "CVD �� 5����": shown(metric.cvd, 2),
-            "����һ����": shown(depth_delta, 2),
-            "OI �� ��Լ��": shown(metric.oi, 2),
-            "ATR(14) �� 1m": shown(metric.atr, 2),
-            "RVOL(20) �� 1m": shown(metric.rvol, 2, "��"),
+            "OFI / D · 1秒": shown(metric.ofi_depth, 3),
+            "CVD · 5分钟": shown(metric.cvd, 2),
+            "买卖一档差": shown(depth_delta, 2),
+            "OI · 合约量": shown(metric.oi, 2),
+            "ATR(14) · 1m": shown(metric.atr, 2),
+            "RVOL(20) · 1m": shown(metric.rvol, 2, "×"),
         }
         for name, value in factors.items():
             self.factor_values[name].setText(value)
-        vals = {"OFI �� 1��": shown(metric.ofi, 4), "D �� ��һ+��һ��Լ��": shown(metric.depth, 4), "OFI / D": shown(metric.ofi_depth, 4), "CVD �� 5����": shown(metric.cvd, 4), "OI �� ��Լ��": shown(metric.oi, 4), "ATR(14) �� 1m": shown(metric.atr, 2), "RVOL(20) �� 1m": shown(metric.rvol, 2, "��"), "Bid / Ask": f"{shown(metric.best_bid, 2)} / {shown(metric.best_ask, 2)}"}
+        vals = {"OFI · 1秒": shown(metric.ofi, 4), "D · 买一+卖一合约量": shown(metric.depth, 4), "OFI / D": shown(metric.ofi_depth, 4), "CVD · 5分钟": shown(metric.cvd, 4), "OI · 合约量": shown(metric.oi, 4), "ATR(14) · 1m": shown(metric.atr, 2), "RVOL(20) · 1m": shown(metric.rvol, 2, "×"), "Bid / Ask": f"{shown(metric.best_bid, 2)} / {shown(metric.best_ask, 2)}"}
         for name, value in vals.items(): self.metric_values[name].setText(value)
         if not metric.connected:
-            self.connection.setText("�ѶϿ� �� ������ͣ")
+            self.connection.setText("已断开 · 评分暂停")
         elif not metric.valid:
-            self.connection.setText("������ �� �ȴ���Ч�̿�")
+            self.connection.setText("已连接 · 等待有效盘口")
         else:
-            self.connection.setText("ʵʱ �� ������Ч")
+            self.connection.setText("实时 · 数据有效")
             if not self.connection_detail.text():
-                self.connection_detail.setText("OKX ��������������")
-        self.connection.setToolTip(metric.validity_reason or "OKX ��������")
+                self.connection_detail.setText("OKX 公共行情已连接")
+        self.connection.setToolTip(metric.validity_reason or "OKX 公共行情")
         x = max(0.0, metric.timestamp - self.started_at)
         self.chart_x.append(x)
         self.long_line.setData(list(self.chart_x), list(self.chart_long)); self.short_line.setData(list(self.chart_x), list(self.chart_short))
