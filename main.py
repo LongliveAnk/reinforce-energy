@@ -9,12 +9,12 @@ import sys
 import time
 
 import pyqtgraph as pg
-from PySide6.QtCore import QPointF, QRectF, Qt, QUrl, QSignalBlocker
+from PySide6.QtCore import QEvent, QEasingCurve, QPointF, QPropertyAnimation, QRectF, Qt, QUrl, QSignalBlocker
 from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFont, QPainter, QPen, QPicture
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QGridLayout,
     QHBoxLayout, QLabel, QMainWindow, QPushButton, QSlider, QToolButton,
-    QVBoxLayout, QScrollArea, QTabWidget, QWidget, QSizeGrip,
+    QVBoxLayout, QScrollArea, QTabWidget, QWidget, QSizePolicy,
 )
 
 from engine import ENERGY_LEVELS, ModelConfig, Metrics, app_data_dir, breakout_estimate
@@ -22,6 +22,44 @@ from okx_worker import OkxWorker
 
 SYMBOLS = {"BTC": "BTC-USDT-SWAP", "ETH": "ETH-USDT-SWAP", "SOL": "SOL-USDT-SWAP"}
 SCORE_AVERAGE_WINDOW = 10
+
+
+class SmoothScrollArea(QScrollArea):
+    """A compact, web-like vertical scroller with animated wheel movement."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._scroll_animation = QPropertyAnimation(self.verticalScrollBar(), b"value", self)
+        self._scroll_animation.setDuration(150)
+        self._scroll_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.verticalScrollBar().setSingleStep(24)
+        self.setStyleSheet("""
+            QScrollArea { background:#101416; border:0; }
+            QScrollBar:vertical { background:transparent; width:8px; margin:3px 2px 3px 1px; }
+            QScrollBar::handle:vertical { background:#4a575b; min-height:28px; border-radius:4px; }
+            QScrollBar::handle:vertical:hover { background:#89989a; }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; border:0; }
+            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background:transparent; }
+        """)
+
+    def wheelEvent(self, event) -> None:
+        delta = event.pixelDelta().y()
+        if not delta:
+            delta = int(event.angleDelta().y() * 0.65)
+        if not delta:
+            super().wheelEvent(event)
+            return
+        bar = self.verticalScrollBar()
+        target = max(bar.minimum(), min(bar.maximum(), bar.value() - delta))
+        self._scroll_animation.stop()
+        self._scroll_animation.setStartValue(bar.value())
+        self._scroll_animation.setEndValue(target)
+        self._scroll_animation.start()
+        event.accept()
 
 
 def shown(value: float | None, digits: int = 2, suffix: str = "") -> str:
@@ -132,16 +170,12 @@ class MainWindow(QMainWindow):
 
         root = QWidget(); self.setCentralWidget(root)
         shell = QVBoxLayout(root); shell.setContentsMargins(0, 0, 0, 0); shell.setSpacing(0)
-        self.page_scroll = QScrollArea(); self.page_scroll.setWidgetResizable(True)
-        self.page_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.page_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.page_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.page_scroll.setStyleSheet("QScrollBar:vertical { background:#14191b; width:12px; margin:2px; } QScrollBar::handle:vertical { background:#59666a; min-height:28px; border-radius:5px; } QScrollBar::handle:vertical:hover { background:#7d8c8f; } QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }")
-        self.page_content = QWidget(); self.page_scroll.setWidget(self.page_content)
+        self.page_scroll = SmoothScrollArea()
+        self.page_content = QWidget(); self.page_content.setMinimumWidth(0)
+        self.page_content.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.page_scroll.setWidget(self.page_content)
         shell.addWidget(self.page_scroll, 1)
-        grip_row = QHBoxLayout(); grip_row.setContentsMargins(0, 0, 3, 2); grip_row.addStretch()
-        grip_row.addWidget(QSizeGrip(root)); shell.addLayout(grip_row)
-        layout = QVBoxLayout(self.page_content); layout.setContentsMargins(12, 10, 6, 10); layout.setSpacing(8)
+        layout = QVBoxLayout(self.page_content); layout.setContentsMargins(12, 10, 12, 10); layout.setSpacing(8)
         top = QHBoxLayout()
         brand = DragLabel("REINFORCE ENERGY", self); brand.setObjectName("title")
         brand.setToolTip("雷弗势能监测器 · 拖动这里移动窗口")
@@ -149,11 +183,14 @@ class MainWindow(QMainWindow):
         self.symbol = QComboBox(); self.symbol.addItems(SYMBOLS.keys()); self.symbol.currentTextChanged.connect(self._switch_symbol)
         self.symbol.setMaximumWidth(78); top.addWidget(self.symbol)
         self.pin = QCheckBox("置顶"); self.pin.setChecked(True); self.pin.toggled.connect(self._set_topmost); top.addWidget(self.pin)
-        self.startup = QCheckBox("开机启动"); self.startup.setChecked(self._autostart_enabled()); self.startup.toggled.connect(self._set_autostart); top.addWidget(self.startup)
+        controls = QHBoxLayout()
+        self.startup = QCheckBox("开机启动"); self.startup.setChecked(self._autostart_enabled()); self.startup.toggled.connect(self._set_autostart); controls.addWidget(self.startup)
         self.opacity = QSlider(Qt.Orientation.Horizontal); self.opacity.setToolTip("浮窗透明度"); self.opacity.setRange(65, 100); self.opacity.setValue(94); self.opacity.setFixedWidth(52); self.opacity.valueChanged.connect(lambda v: self.setWindowOpacity(v / 100))
-        top.addWidget(self.opacity); layout.addLayout(top)
+        controls.addWidget(self.opacity); controls.addStretch()
         minimize_button = QPushButton("—"); minimize_button.setFixedSize(26, 26); minimize_button.clicked.connect(self.showMinimized); top.addWidget(minimize_button)
         close_button = QPushButton("×"); close_button.setFixedSize(26, 26); close_button.clicked.connect(self.close); top.addWidget(close_button)
+        layout.addLayout(top)
+        layout.addLayout(controls)
 
         headline = QHBoxLayout()
         pricebox = QVBoxLayout(); pricebox.setSpacing(2)
@@ -174,7 +211,7 @@ class MainWindow(QMainWindow):
         for frame, title_text in trend_titles:
             cell = QFrame(); cell.setObjectName("metricPanel")
             cell_layout = QVBoxLayout(cell); cell_layout.setContentsMargins(6, 4, 6, 4); cell_layout.setSpacing(1)
-            title = QLabel(title_text); title.setObjectName("muted"); title.setStyleSheet("font-size:10px")
+            title = QLabel(title_text); title.setObjectName("muted"); title.setWordWrap(True); title.setStyleSheet("font-size:10px")
             value = QLabel("N/A"); value.setAlignment(Qt.AlignmentFlag.AlignCenter); value.setStyleSheet("font-size:14px; font-weight:700; color:#8c9698")
             cell_layout.addWidget(title); cell_layout.addWidget(value)
             trend_row.addWidget(cell); self.trend_values[frame] = value
@@ -198,7 +235,7 @@ class MainWindow(QMainWindow):
         self.factor_values: dict[str, QLabel] = {}
         factor_names = ("OFI / D · 1秒", "CVD · 5分钟", "买卖一档差", "OI · 合约量", "ATR(14) · 1m", "RVOL(20) · 1m")
         for i, name in enumerate(factor_names):
-            col = (i % 3) * 2; row = i // 3
+            col = (i % 2) * 2; row = i // 2
             title = QLabel(name); title.setObjectName("muted")
             value = QLabel("N/A"); self.factor_values[name] = value
             factor_grid.addWidget(title, row * 2, col); factor_grid.addWidget(value, row * 2 + 1, col)
@@ -243,29 +280,29 @@ class MainWindow(QMainWindow):
         self.metric_values: dict[str, QLabel] = {}
         metrics = [("OFI · 1秒", "—"), ("D · 买一+卖一合约量", "—"), ("OFI / D", "—"), ("CVD · 5分钟", "—"), ("OI · 合约量", "—"), ("ATR(14) · 1m", "—"), ("RVOL(20) · 1m", "—"), ("Bid / Ask", "—")]
         for i, (name, _) in enumerate(metrics):
-            col = (i % 4) * 2; row = i // 4
-            title = QLabel(name); title.setObjectName("muted")
+            col = (i % 2) * 2; row = i // 2
+            title = QLabel(name); title.setObjectName("muted"); title.setWordWrap(True)
             value = QLabel("N/A"); self.metric_values[name] = value
             detail.addWidget(title, row * 2, col); detail.addWidget(value, row * 2 + 1, col)
 
         details_note = QLabel("OFI：best-level 逐快照事件公式（1秒滚动）；盘口源 books5 五档、用买一/卖一。OKX 文档采样精度：盘口有变化时每100ms推送（非逐笔订单事件）。CVD 为最近5分钟主动买卖合约量差；OI 通道约3秒更新。评分使用 OFI/D、CVD、买卖一档深度差、OI变化方向；各可用项按权重归一化。ATR/RVOL 使用真实1分钟K线；历史不足显示 N/A。")
-        details_note.setWordWrap(True); details_note.setObjectName("warning"); detail.addWidget(details_note, 4, 0, 1, 8)
+        details_note.setWordWrap(True); details_note.setObjectName("warning"); detail.addWidget(details_note, 8, 0, 1, 4)
         trend_note = QLabel("\u8d8b\u52bf\u5206\u7c7b\u4e3a\u5c0f\u725b/\u4e2d\u725b/\u5927\u725b\u3001\u5c0f\u718a/\u4e2d\u718a/\u5927\u718a\u548c\u4e09\u79cd\u9707\u8361\uff1b\u6309EMA20/EMA50\u6392\u5217\u3001EMA20\u659c\u7387\u53ca\u8fd1\u671f\u6ce2\u52a8\u5f3a\u5ea6\u5206\u7c7b\uff0c\u5386\u53f2\u4e0d\u8db3\u663e\u793aN/A\u3002")
-        trend_note.setWordWrap(True); trend_note.setObjectName("warning"); detail.addWidget(trend_note, 5, 0, 1, 8)
+        trend_note.setWordWrap(True); trend_note.setObjectName("warning"); detail.addWidget(trend_note, 9, 0, 1, 4)
 
-        params_title = QLabel("实验模型参数（权重会按可用项重新归一化）"); params_title.setObjectName("muted"); detail.addWidget(params_title, 6, 0, 1, 8)
+        params_title = QLabel("实验模型参数（权重会按可用项重新归一化）"); params_title.setObjectName("muted"); detail.addWidget(params_title, 10, 0, 1, 4)
         self.param_widgets: dict[str, QDoubleSpinBox] = {}
         self.threshold_widgets: list[QDoubleSpinBox] = []
         params = [("ofi_weight", "OFI权重", 0, 1, .01), ("cvd_weight", "CVD权重", 0, 1, .01), ("depth_weight", "深度权重", 0, 1, .01), ("oi_weight", "OI权重", 0, 1, .01)]
         for i, (key, caption, low, high, step) in enumerate(params):
-            row, col = 7 + i // 4, (i % 4) * 2
+            row, col = 11 + i // 2, (i % 2) * 2
             detail.addWidget(QLabel(caption), row, col)
             spin = QDoubleSpinBox(); spin.setRange(low, high); spin.setSingleStep(step); spin.setDecimals(2); spin.setValue(getattr(self.config, key)); spin.valueChanged.connect(lambda value, k=key: self._change_config(k, value))
             detail.addWidget(spin, row, col + 1); self.param_widgets[key] = spin
         threshold_caption = "评分分档阈值（超过此分数进入下一档）"
-        detail.addWidget(QLabel(threshold_caption), 8, 0, 1, 8)
+        detail.addWidget(QLabel(threshold_caption), 13, 0, 1, 4)
         for i, (level, threshold) in enumerate(zip(self.energy_levels[:-1], self.config.energy_thresholds)):
-            row, col = 9 + i // 3, (i % 3) * 2
+            row, col = 14 + i // 2, (i % 2) * 2
             next_level = self.energy_levels[i + 1]
             detail.addWidget(QLabel(f"{level:.3f} → {next_level:.3f}"), row, col)
             spin = QDoubleSpinBox(); spin.setDecimals(0); spin.setSingleStep(1)
@@ -276,11 +313,55 @@ class MainWindow(QMainWindow):
         self.details.hide(); layout.addWidget(self.details)
 
         footer = QLabel("采样：OKX 公共 WebSocket · 实际推送频率随频道变化　|　记录：%LOCALAPPDATA%/REINFORCE_ENERGY/data")
-        footer.setObjectName("muted"); footer.setStyleSheet("font-size:10px")
+        footer.setObjectName("muted"); footer.setWordWrap(True); footer.setStyleSheet("font-size:10px")
         layout.addWidget(footer)
         if self.startup.isChecked():
             self._set_autostart(True)
+        self._install_resize_filters(self)
         self._start_worker()
+
+    def _install_resize_filters(self, widget: QWidget) -> None:
+        widget.setMouseTracking(True)
+        widget.installEventFilter(self)
+        for child in widget.findChildren(QWidget):
+            child.setMouseTracking(True)
+            child.installEventFilter(self)
+
+    def eventFilter(self, watched, event) -> bool:
+        if event.type() in (QEvent.Type.MouseMove, QEvent.Type.MouseButtonPress):
+            position = self.mapFromGlobal(event.globalPosition().toPoint())
+            x, y, width, height = position.x(), position.y(), self.width(), self.height()
+            edge_size = 8
+            edges = Qt.Edges()
+            if x <= edge_size:
+                edges |= Qt.Edge.LeftEdge
+            elif x >= width - edge_size:
+                edges |= Qt.Edge.RightEdge
+            if y <= edge_size:
+                edges |= Qt.Edge.TopEdge
+            elif y >= height - edge_size:
+                edges |= Qt.Edge.BottomEdge
+
+            if event.type() == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton and edges:
+                window_handle = self.windowHandle()
+                if window_handle and window_handle.startSystemResize(edges):
+                    return True
+            if event.type() == QEvent.Type.MouseMove and not event.buttons():
+                left = bool(edges & Qt.Edge.LeftEdge)
+                right = bool(edges & Qt.Edge.RightEdge)
+                top = bool(edges & Qt.Edge.TopEdge)
+                bottom = bool(edges & Qt.Edge.BottomEdge)
+                if (left and top) or (right and bottom):
+                    self.setCursor(Qt.CursorShape.SizeFDiagCursor)
+                elif (right and top) or (left and bottom):
+                    self.setCursor(Qt.CursorShape.SizeBDiagCursor)
+                elif left or right:
+                    self.setCursor(Qt.CursorShape.SizeHorCursor)
+                elif top or bottom:
+                    self.setCursor(Qt.CursorShape.SizeVerCursor)
+                else:
+                    self.unsetCursor()
+        return super().eventFilter(watched, event)
 
     def _load_config(self) -> ModelConfig:
         path = app_data_dir().parent / "model.json"
