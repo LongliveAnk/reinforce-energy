@@ -92,7 +92,7 @@ class EngineTests(unittest.TestCase):
         self.assertIsNone(breakout_estimate(candles[:74]))
         result = breakout_estimate(candles)
         self.assertIsNotNone(result)
-        self.assertEqual(result.contraction, "ǿ����")
+        self.assertEqual(result.contraction, "强收缩")
         self.assertAlmostEqual(
             result.up_probability + result.down_probability + result.no_break_probability,
             100.0,
