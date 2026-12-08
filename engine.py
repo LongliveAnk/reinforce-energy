@@ -257,7 +257,7 @@ def breakout_estimate(
     if ratio is None or ratio <= 0:
         return None
 
-    label = "ǿ����" if ratio <= 0.65 else "������" if ratio <= 0.85 else "δ����"
+    label = "强收缩" if ratio <= 0.65 else "收缩中" if ratio <= 0.85 else "未收缩"
     compression = max(0.0, min(1.0, (0.95 - ratio) / 0.50))
     previous_volumes = [c["volume"] for c in candles[-21:-1]]
     mean_volume = sum(previous_volumes) / len(previous_volumes) if previous_volumes else 0.0
@@ -387,7 +387,7 @@ class MarketState:
         now = now if now is not None else time.time()
         self._trim(now)
         valid = self.connected and self.bid is not None and now - self.book_time <= 3.0
-        reason = "" if valid else ("δ����" if not self.connected else "�̿�ȱʧ���ѹ���")
+        reason = "" if valid else ("未连接" if not self.connected else "盘口缺失或已过期")
         ofi = sum(value for _, value in self.ofi_events) if self.ofi_events else None
         depth = (self.bid_size + self.ask_size) if self.bid_size is not None and self.ask_size is not None else None
         ratio = _safe_ratio(ofi, depth) if ofi is not None and depth is not None else None
